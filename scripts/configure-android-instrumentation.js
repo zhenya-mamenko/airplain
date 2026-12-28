@@ -40,6 +40,16 @@ android {
     }
 }
 
+if (project.hasProperty("AIRPLAIN_E2E")) {
+    gradle.taskGraph.whenReady { graph ->
+        graph.allTasks.each { task ->
+            if (task.name.startsWith("lintVital")) {
+                task.enabled = false
+            }
+        }
+    }
+}
+
 dependencies {
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
