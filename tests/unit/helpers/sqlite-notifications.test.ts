@@ -1,8 +1,11 @@
+import emitter from '@/helpers/emitter';
 import { archiveFlight, deleteFlight, insertFlight, setDatabaseRepository, updateFlight } from '@/helpers/sqlite';
 import type { Flight } from '@/types';
 
 const mockSyncScheduledFlightReminders = jest.fn();
 const mockCancelScheduledFlightReminders = jest.fn();
+const mockUpdateStats = jest.fn();
+const mockRefreshAchievements = jest.fn();
 
 jest.mock('expo-file-system/legacy', () => ({
   readAsStringAsync: jest.fn(),
@@ -43,6 +46,7 @@ describe('sqlite notification side effects', () => {
     exportFlights: jest.fn(),
     fillDataFromArray: jest.fn(),
     getAchievements: jest.fn(),
+    getArchivedFlights: jest.fn(),
     getAirlines: jest.fn(),
     getFlight: jest.fn(),
     getFlights: jest.fn(),
@@ -58,9 +62,15 @@ describe('sqlite notification side effects', () => {
   beforeEach(() => {
     mockSyncScheduledFlightReminders.mockReset();
     mockCancelScheduledFlightReminders.mockReset();
+    mockUpdateStats.mockReset();
+    mockRefreshAchievements.mockReset();
+    emitter.on('updateStats', mockUpdateStats);
+    emitter.on('refreshAchievements', mockRefreshAchievements);
   });
 
   afterEach(() => {
+    emitter.off('updateStats', mockUpdateStats);
+    emitter.off('refreshAchievements', mockRefreshAchievements);
     setDatabaseRepository(undefined);
   });
 
@@ -75,6 +85,8 @@ describe('sqlite notification side effects', () => {
 
     expect(repository.insertFlight).toHaveBeenCalledWith(flight);
     expect(mockSyncScheduledFlightReminders).toHaveBeenCalledWith(expect.objectContaining({ flightId: 11 }));
+    expect(mockUpdateStats).not.toHaveBeenCalled();
+    expect(mockRefreshAchievements).not.toHaveBeenCalled();
   });
 
   test('updateFlight syncs scheduled reminders after repository update', async () => {
@@ -87,6 +99,8 @@ describe('sqlite notification side effects', () => {
 
     expect(repository.updateFlight).toHaveBeenCalledWith(flight);
     expect(mockSyncScheduledFlightReminders).toHaveBeenCalledWith(flight);
+    expect(mockUpdateStats).not.toHaveBeenCalled();
+    expect(mockRefreshAchievements).not.toHaveBeenCalled();
   });
 
   test('archiveFlight cancels reminders when archiving and re-syncs when restoring', async () => {
@@ -100,16 +114,47 @@ describe('sqlite notification side effects', () => {
 
     expect(mockCancelScheduledFlightReminders).toHaveBeenCalledWith(7);
     expect(mockSyncScheduledFlightReminders).toHaveBeenCalledWith(expect.objectContaining({ flightId: 7 }));
+    expect(mockUpdateStats).toHaveBeenCalledTimes(2);
+    expect(mockRefreshAchievements).toHaveBeenCalledTimes(2);
   });
 
   test('deleteFlight cancels reminders after repository delete', async () => {
     const repository = createRepository();
     repository.deleteFlight.mockResolvedValue(true);
+    repository.getFlight.mockResolvedValue(createFlight({ isArchived: true }));
     setDatabaseRepository(repository as any);
 
     await deleteFlight(7);
 
     expect(repository.deleteFlight).toHaveBeenCalledWith(7);
     expect(mockCancelScheduledFlightReminders).toHaveBeenCalledWith(7);
+    expect(mockUpdateStats).toHaveBeenCalledTimes(1);
+    expect(mockRefreshAchievements).toHaveBeenCalledTimes(1);
+  });
+
+  test('inserted and updated archived flights refresh statistics', async () => {
+    const repository = createRepository();
+    repository.insertFlight.mockResolvedValue(true);
+    repository.isFlightExists.mockResolvedValue(11);
+    repository.updateFlight.mockResolvedValue(true);
+    setDatabaseRepository(repository as any);
+
+    await insertFlight(createFlight({ flightId: undefined, isArchived: true }));
+    await updateFlight(createFlight({ isArchived: true }));
+
+    expect(mockUpdateStats).toHaveBeenCalledTimes(2);
+    expect(mockRefreshAchievements).toHaveBeenCalledTimes(2);
+  });
+
+  test('deleting an active flight does not refresh statistics', async () => {
+    const repository = createRepository();
+    repository.deleteFlight.mockResolvedValue(true);
+    repository.getFlight.mockResolvedValue(createFlight({ isArchived: false }));
+    setDatabaseRepository(repository as any);
+
+    await deleteFlight(7);
+
+    expect(mockUpdateStats).not.toHaveBeenCalled();
+    expect(mockRefreshAchievements).not.toHaveBeenCalled();
   });
 });

@@ -17,8 +17,13 @@ import {
 } from '@/helpers/algs';
 import { readFileToString } from '@/helpers/common';
 import t from '@/helpers/localization';
-import { getAchievements } from '@/helpers/sqlite';
-import type { Achievement, ContextData } from '@/types';
+import { showAchievementNotification } from '@/helpers/notifications';
+import { getStatistics } from '@/helpers/sqlite';
+import { acknowledgeNewAchievements, getNewAchievements } from '@/helpers/statistics';
+import type { Achievement, AchievementData, ContextData } from '@/types';
+
+const ACHIEVEMENTS_CACHE_VERSION = 2;
+let achievementNotificationsPromise: Promise<void> | undefined;
 
 export interface Stamp {
   achievement: any;
@@ -28,10 +33,42 @@ export interface Stamp {
   svgPaths: Array<SkPath>;
 }
 
-const makeHash = (width: number, height: number, ids: Array<string>): string => {
-  const hashSource = `${width}|${height}|${ids.join('|')}`;
-  const hash = cyrb64Hash(hashSource);
-  return hash;
+const sortObjectKeys = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(sortObjectKeys);
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, nestedValue]) => [key, sortObjectKeys(nestedValue)]),
+    );
+  }
+  return value;
+};
+
+export const makeAchievementsHash = (
+  width: number,
+  height: number,
+  achievements: Array<{ id: string; paths: Array<SkPath> | null }>,
+  stampsColors: { light: {}; dark: {} },
+  bgImage: SkImage,
+): string => {
+  const achievementsFingerprint = achievements
+    .map(({ id, paths }) => ({
+      id,
+      paths: paths?.map((path) => path.toSVGString()) ?? null,
+    }))
+    .sort((left, right) => left.id.localeCompare(right.id));
+  const hashSource = JSON.stringify({
+    achievements: achievementsFingerprint,
+    background: bgImage.encodeToBase64(),
+    colors: sortObjectKeys(stampsColors),
+    height,
+    version: ACHIEVEMENTS_CACHE_VERSION,
+    width,
+  });
+  return cyrb64Hash(hashSource);
 };
 
 const applyViewBoxTransform = (path: SkPath, left: number, top: number, size: number) => {
@@ -138,6 +175,40 @@ export const loadAchievements = async (
   return results;
 };
 
+const processNewAchievementNotifications = async (achievements: AchievementData[]) => {
+  const deliveredAchievementNames: string[] = [];
+  const notificationResults = await Promise.allSettled(
+    getNewAchievements(achievements).map(async (achievement) => {
+      const delivered = await showAchievementNotification(achievement.name, t(`achievements.${achievement.name}`));
+      if (delivered) {
+        deliveredAchievementNames.push(achievement.name);
+      }
+    }),
+  );
+  notificationResults.forEach((result) => {
+    if (result.status === 'rejected') {
+      console.warn('Failed to send achievement notification', result.reason);
+    }
+  });
+  await acknowledgeNewAchievements(deliveredAchievementNames);
+};
+
+export const notifyNewAchievements = async (achievements: AchievementData[]) => {
+  if (achievementNotificationsPromise) {
+    return achievementNotificationsPromise;
+  }
+
+  const processingPromise = processNewAchievementNotifications(achievements);
+  achievementNotificationsPromise = processingPromise;
+  try {
+    await processingPromise;
+  } finally {
+    if (achievementNotificationsPromise === processingPromise) {
+      achievementNotificationsPromise = undefined;
+    }
+  }
+};
+
 export const prepareAchievements = async (
   stampsColors: { light: {}; dark: {} },
   bgImage: SkImage | null,
@@ -214,7 +285,7 @@ export const prepareAchievements = async (
     let width = Math.round(screenWidth);
     let height = Math.round(screenHeight) - 300;
 
-    const list = await getAchievements();
+    const { achievements: list } = await getStatistics();
     const achievements: Achievement[] = list.map((a) => {
       return {
         arrivalAirport: a.arrivalAirport,
@@ -235,11 +306,9 @@ export const prepareAchievements = async (
       if (!!svg && svg.paths) a.svg = svg.paths;
     });
 
-    const hash = makeHash(
-      width,
-      height,
-      achievements.map((x) => x.id),
-    );
+    await notifyNewAchievements(list);
+
+    const hash = makeAchievementsHash(width, height, svgs, stampsColors, bgImage);
     if (getSetting('achievements_hash', '$$$====$$$') === hash) {
       const image = await importImage(themeName);
       const saved = await importData();
@@ -299,8 +368,10 @@ export const prepareAchievements = async (
     await exportData(saved);
     setSetting('achievements_hash', hash);
     const data = makeData(saved, achievements);
+
     return { image, data };
-  } catch {
+  } catch (error) {
+    console.warn('Failed to prepare achievements', error);
     return { image: null, data: [] };
   }
 };

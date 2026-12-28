@@ -3,6 +3,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { Canvas, Image, Path } from '@shopify/react-native-skia';
 
 import { File, Paths } from 'expo-file-system';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, useWindowDimensions } from 'react-native';
@@ -32,11 +33,21 @@ export default function Profile() {
   const [content, setContent] = useState<React.JSX.Element>();
   const [canvasHeight, setCanvasHeight] = useState<number>(0);
   const { achievements, stampsColors } = useContext(GlobalContext);
+  const { achievement: achievementId } = useLocalSearchParams<{ achievement?: string }>();
+  const router = useRouter();
 
   const [canShare, setCanShare] = useState(false);
-  Sharing.isAvailableAsync().then((result) => {
-    setCanShare(result && achievements && achievements.data.length > 0);
-  });
+  useEffect(() => {
+    let mounted = true;
+    Sharing.isAvailableAsync().then((result) => {
+      if (mounted) {
+        setCanShare(result && achievements.data.length > 0);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [achievements.data.length]);
 
   const handleLayout = (event: any) => {
     if (!event?.nativeEvent?.layout) return;
@@ -83,6 +94,23 @@ export default function Profile() {
   }, [achievements, themeName]);
 
   const [achievement, setAchievement] = useState<ContextData>();
+  useEffect(() => {
+    if (typeof achievementId !== 'string') {
+      return;
+    }
+    if (achievements.image === undefined) {
+      return;
+    }
+    const selected = achievements.data.find((item) => item.achievement.id === achievementId);
+    const timeoutId = setTimeout(() => {
+      if (selected) {
+        setAchievement(selected);
+      }
+      router.setParams({ achievement: undefined });
+    }, 0);
+    return () => clearTimeout(timeoutId);
+  }, [achievementId, achievements.data, achievements.image, router]);
+
   const [modalContentTop, setModalContentTop] = useState(height);
   const [firstname, setFirstname] = useState(getSetting('firstname', ''));
   const [surname, setSurname] = useState(getSetting('surname', ''));
@@ -234,6 +262,7 @@ export default function Profile() {
             className="flex-column p-md bg-background alignitems-center justifycontent-start b-1 bordercolor-outline radius-md elevated"
             ref={ref}
             style={{ top: modalContentTop }}
+            testID="achievement-modal"
             onLayout={handleLayoutModal}
           >
             <View className="flex-row pb-sm mt-md bg-background alignitems-between justifycontent-center">

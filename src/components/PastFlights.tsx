@@ -16,7 +16,7 @@ export default function PastFlights() {
   const [flights, setFlights] = useState<Flight[]>([]);
   const [timeoutId, setTimeoutId] = useState<any | null>(null);
 
-  const flightsFilter = useContext(GlobalContext).flightsFilter;
+  const { flightsFilter, setFlightsCount } = useContext(GlobalContext);
 
   // oxlint-disable-next-line no-unused-vars
   const loadFlightsRef = useRef((refreshAnimation: boolean = false, forceRefresh: boolean = false) => {});
@@ -31,6 +31,10 @@ export default function PastFlights() {
   };
 
   const settings = useSyncExternalStore(subscribe, () => _settings);
+
+  useEffect(() => {
+    setFlightsCount('past', flights.length);
+  }, [flights.length, setFlightsCount]);
 
   useEffect(() => {
     loadFlightsRef.current = async (refreshAnimation: boolean = false, _forceRefresh: boolean = false) => {

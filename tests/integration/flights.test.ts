@@ -13,9 +13,11 @@ jest.mock('@react-native-community/netinfo', () => ({
 
 jest.mock('@/constants/settings', () => ({
   AEDBX_API_URL: 'https://aedbx.example/api',
+  AEDBX_RAPID_API_URL: 'https://rapid.aedbx.example/api',
   AEROAPI_API_URL: 'https://aeroapi.example/api',
   settings: {
     AEDBX_API_KEY: 'aedbx-key',
+    AEDBX_RAPID_API_KEY: 'aedbx-rapid-key',
     AEROAPI_API_KEY: 'aeroapi-key',
     CURRENT_API: 'aerodatabox',
   },
@@ -140,6 +142,40 @@ describe('Flights API facade', () => {
       'x-apikey': 'unsaved-runtime-key',
     });
     expect(mockedAerodataboxCheckApi).not.toHaveBeenCalled();
+  });
+
+  test('uses Rapid headers for aerodatabox_rapid requests', async () => {
+    mockedAerodataboxGetFlightData.mockResolvedValue(null);
+    const { settings } = jest.requireMock('@/constants/settings');
+    settings.CURRENT_API = 'aerodatabox_rapid';
+
+    await getFlightData('AA', '123', '2024-01-01');
+
+    expect(mockedAerodataboxGetFlightData).toHaveBeenCalledWith(
+      'AA',
+      '123',
+      '2024-01-01',
+      'https://rapid.aedbx.example/api',
+      {
+        'x-rapidapi-host': 'rapid.aedbx.example/api',
+        'x-rapidapi-key': 'aedbx-rapid-key',
+      },
+    );
+  });
+
+  test('applies runtime key overrides when testing aerodatabox_rapid', async () => {
+    mockedAerodataboxCheckApi.mockResolvedValue(true);
+
+    const result = await testApiConnection({
+      apiName: 'aerodatabox_rapid',
+      aerodataboxRapidApiKey: 'runtime-rapid-key',
+    });
+
+    expect(result).toBe(true);
+    expect(mockedAerodataboxCheckApi).toHaveBeenCalledWith('https://rapid.aedbx.example/api', {
+      'x-rapidapi-host': 'rapid.aedbx.example/api',
+      'x-rapidapi-key': 'runtime-rapid-key',
+    });
   });
 
   test('testApiConnection returns false when internet is unreachable', async () => {

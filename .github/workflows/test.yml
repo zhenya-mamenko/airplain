@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
           cache: npm
@@ -38,7 +38,7 @@ jobs:
         run: |
           npm run test
       - name: Setup Java
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'microsoft'
           java-version: '21.0.2'
@@ -46,7 +46,7 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           cmdline-tools-version: 14742923
-          packages: tools platform-tools platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865
+          packages: tools platform-tools emulator platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865 system-images;android-35;google_apis;x86_64
       - name: Prebuild
         run: |
           mv android/ android_temp/
@@ -78,3 +78,51 @@ jobs:
       - name: Run Android unit tests
         run: |
           npm run test:android
+      - name: Prepare Android emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-xcb1
+      - name: Start Android emulator
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          echo "no" | avdmanager create avd \
+            --force \
+            --name airplain-ci \
+            --device pixel_6 \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --abi google_apis/x86_64
+          nohup "$ANDROID_HOME/emulator/emulator" \
+            -avd airplain-ci \
+            -no-window \
+            -no-audio \
+            -no-boot-anim \
+            -gpu swiftshader_indirect \
+            -accel auto \
+            -no-snapshot-save \
+            > /tmp/airplain-emulator.log 2>&1 &
+          emulator_pid=$!
+          timeout 2m adb wait-for-device
+          if ! kill -0 "$emulator_pid" 2>/dev/null; then
+            cat /tmp/airplain-emulator.log
+            exit 1
+          fi
+          timeout 10m bash -c \
+            'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == "1" ]]; do sleep 5; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Run Android instrumentation tests
+        run: |
+          npm run test:android:instrumentation
+      - name: Run Android UI E2E tests
+        run: |
+          npm run test:android:e2e
+      - name: Print Android emulator log
+        if: failure()
+        run: |
+          cat /tmp/airplain-emulator.log || true
+      - name: Stop Android emulator
+        if: always()
+        run: |
+          adb -s emulator-5554 emu kill || true

@@ -388,11 +388,14 @@
     },
     "notifications": {
       "channels": {
+        "achievement": "Achievement notifications",
         "common": "Common notifications",
         "flight": "Flight notifications",
         "urgent": "Urgent notifications"
       },
       "online_check_in_open": "Online check-in is open.",
+      "new_achievement_title": "New achievement!",
+      "new_achievement_body": "You received the %{name} achievement.",
       "before_flight_3h": "Flight in 3 hours.",
       "changed_start_datetime": "Departing time was changed, new time is %{time}.",
       "changed_end_datetime": "Arriving time was changed, new time is %{time}",
@@ -463,7 +466,9 @@
       "duration": "Flight time",
       "flights": "Flights",
       "international_flights": "International flights",
+      "load_error": "Could not load statistics.",
       "long_haul_flights": "Long-haul flights",
+      "retry": "Retry",
       "title": "Stats",
       "top10": "%{type} Top 10",
       "unknown": "Unknown"
@@ -858,11 +863,14 @@
     },
     "notifications": {
       "channels": {
+        "achievement": "Уведомления о достижениях",
         "common": "Общие уведомления",
         "flight": "Уведомления о рейсе",
         "urgent": "Срочные уведомления"
       },
       "online_check_in_open": "Открыта онлайн-регистрация.",
+      "new_achievement_title": "У вас новое достижение!",
+      "new_achievement_body": "Вы получили достижение «%{name}».",
       "before_flight_3h": "Вылет через 3 часа.",
       "changed_start_datetime": "Время вылета изменилось, новое время: %{time}.",
       "changed_end_datetime": "Время прилёта изменилось, новое время: %{time}.",
@@ -933,7 +941,9 @@
       "duration": "Время",
       "flights": "Полёты",
       "international_flights": "Международные рейсы",
+      "load_error": "Не удалось загрузить статистику.",
       "long_haul_flights": "Дальние рейсы",
+      "retry": "Повторить",
       "title": "Статистика",
       "top10": "%{type} Топ 10",
       "unknown": "Не определён"

@@ -543,7 +543,6 @@ describe('Aerodatabox API', () => {
           scheduledTime: { local: '2024-01-01T14:00:00' },
           airport: {
             iata: 'JFK',
-            timeZone: 'America/New_York',
             countryCode: 'US',
           },
         },
@@ -551,7 +550,6 @@ describe('Aerodatabox API', () => {
           scheduledTime: { local: '2024-01-01T09:00:00' },
           airport: {
             iata: 'LAX',
-            timeZone: 'America/Los_Angeles',
             countryCode: 'US',
           },
         },
@@ -572,6 +570,8 @@ describe('Aerodatabox API', () => {
     const flight = await getFlightData(airline, flightNumber, flightDate, apiUrl, apiHeaders);
     expect(flight?.aircraftRegNumber).toBe('');
     expect(flight?.aircraftType).toBe('');
+    expect(flight?.arrivalAirportTimezone).toBe('');
+    expect(flight?.departureAirportTimezone).toBe('');
     expect(flight?.distance).toBe(0);
     expect(flight?.arrivalTerminal).toBeUndefined();
     expect(flight?.baggageBelt).toBeUndefined();

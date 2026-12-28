@@ -942,20 +942,130 @@ describe('SQLite Integration Tests', () => {
       notes: '',
     };
 
-    it('should return stats for multiple years', async () => {
-      await repository.insertFlight(mockFlight1);
-      await repository.insertFlight(mockFlight2);
+    it('should return exact yearly and aggregate values for multiple years', async () => {
+      await repository.insertFlight({
+        ...mockFlight1,
+        actualEndDatetime: '2024-08-29 12:20:00+02:00',
+        aircraftType: 'A320',
+      });
+      await repository.insertFlight({
+        ...mockFlight2,
+        aircraftType: 'A321',
+      });
 
       const stats = await repository.getStats();
-      expect(stats).toBeDefined();
-      expect(typeof stats).toBe('object');
+
+      expect(stats['2024']).toEqual(
+        expect.objectContaining({
+          avgDelay: 10,
+          avgDistance: 2475,
+          avgDuration: 155,
+          countries: 1,
+          distance: 2475,
+          domesticFlights: 1,
+          flights: 1,
+          internationalFlights: 0,
+          longHaulFlights: 0,
+        }),
+      );
+      expect(stats['2023']).toEqual(
+        expect.objectContaining({
+          countries: 1,
+          distance: 2475,
+          domesticFlights: 1,
+          flights: 1,
+          internationalFlights: 0,
+          avgDuration: 145,
+        }),
+      );
+      expect(stats.all).toEqual(
+        expect.objectContaining({
+          airlines: 1,
+          airports: 2,
+          countries: 1,
+          distance: 4950,
+          domesticFlights: 2,
+          flights: 2,
+          internationalFlights: 0,
+          longHaulFlights: 0,
+          avgDuration: 150,
+        }),
+      );
+    });
+
+    it('should exclude canceled flights and limit diverted stats to flown departure data', async () => {
+      await repository.insertFlight({
+        ...mockFlight1,
+        startDatetime: '2024-08-29 08:00:00+00:00',
+        endDatetime: '2024-08-29 16:00:00+00:00',
+        aircraftType: 'A320',
+      });
+      await repository.insertFlight({
+        ...mockFlight1,
+        flightNumber: '201',
+        startDatetime: '2024-08-30 08:00:00+00:00',
+        endDatetime: '2024-08-30 10:00:00+00:00',
+        arrivalAirport: 'LHR',
+        arrivalCountry: 'GB',
+        distance: 5540,
+        status: 'diverted',
+        aircraftType: 'A321',
+      });
+      await repository.insertFlight({
+        ...mockFlight1,
+        flightNumber: '202',
+        distance: 12000,
+        status: 'canceled',
+        aircraftType: 'B738',
+      });
+
+      const stats = await repository.getStats();
+
+      expect(stats.all).toEqual(
+        expect.objectContaining({
+          airports: 2,
+          airportsData: 'JFK:2|LAX:1',
+          countries: 1,
+          countryCodes: 'US',
+          countriesData: 'US:2',
+          distance: 2475,
+          domesticFlights: 1,
+          duration: 600,
+          flights: 2,
+          internationalFlights: 1,
+          longHaulFlights: 1,
+          avgDelay: 0,
+          avgDistance: 1237,
+          avgDuration: 300,
+        }),
+      );
     });
   });
 
   describe('getAchievements', () => {
-    it('should return achievements list', async () => {
+    const baseFlight: Flight = {
+      airline: 'AA',
+      flightNumber: '1',
+      startDatetime: '2024-06-01 12:00:00+00:00',
+      endDatetime: '2024-06-01 13:00:00+00:00',
+      departureAirport: 'JFK',
+      arrivalAirport: 'LAX',
+      distance: 2475,
+      isArchived: true,
+      arrivalAirportTimezone: 'America/Los_Angeles',
+      arrivalCountry: 'US',
+      departureAirportTimezone: 'America/New_York',
+      departureCountry: 'US',
+      extra: {},
+      info: {},
+      status: 'on_time',
+      recordType: 0,
+      notes: '',
+    };
+
+    it('should return an empty list for a fresh database', async () => {
       const achievements = await repository.getAchievements();
-      expect(Array.isArray(achievements)).toBe(true);
+      expect(achievements).toEqual([]);
     });
 
     it('should return achievements with New Year flight data', async () => {
@@ -983,16 +1093,132 @@ describe('SQLite Integration Tests', () => {
       expect(insertResult).toBe(true);
 
       const achievements = await repository.getAchievements();
-      expect(Array.isArray(achievements)).toBe(true);
-      expect(achievements.length).toBeGreaterThan(0);
-
       const newYearAchievement = achievements.find((a: any) => a.name === 'new_year');
-      expect(newYearAchievement).toBeDefined();
-      if (newYearAchievement) {
-        expect(newYearAchievement.departureAirport).toBe('JFK');
-        expect(newYearAchievement.arrivalAirport).toBe('LAX');
-        expect(newYearAchievement.flightDate).toBe('2024-12-31');
-      }
+      expect(newYearAchievement).toEqual({
+        arrivalAirport: 'LAX',
+        departureAirport: 'JFK',
+        flightDate: '2024-12-31',
+        name: 'new_year',
+      });
+    });
+
+    it.each([
+      ['below the short jump boundary', 499, 'short_jump', true],
+      ['at the short jump boundary', 500, 'short_jump', false],
+      ['at the ultra-long-haul boundary', 10000, 'ultra_long_haul', false],
+      ['above the ultra-long-haul boundary', 10001, 'ultra_long_haul', true],
+    ])('evaluates distance %s', async (_label, distance, achievementName, expected) => {
+      await repository.insertFlight({ ...baseFlight, distance });
+
+      const names = (await repository.getAchievements()).map((achievement) => achievement.name);
+
+      expect(names.includes(achievementName)).toBe(expected);
+    });
+
+    it.each([
+      ['dawn encounter', '2024-06-01 04:30:00+00:00', 'dawn_encounter', true],
+      ['dawn upper boundary', '2024-06-01 06:00:00+00:00', 'dawn_encounter', false],
+      ['midnight', '2024-06-01 00:30:00+00:00', 'midnight_flyer', true],
+      ['late-night boundary', '2024-06-01 23:00:00+00:00', 'midnight_flyer', true],
+      ['daytime', '2024-06-01 12:00:00+00:00', 'midnight_flyer', false],
+    ])('evaluates time window for %s', async (_label, startDatetime, achievementName, expected) => {
+      await repository.insertFlight({
+        ...baseFlight,
+        startDatetime,
+        endDatetime: '2024-06-02 01:00:00+00:00',
+      });
+
+      const names = (await repository.getAchievements()).map((achievement) => achievement.name);
+
+      expect(names.includes(achievementName)).toBe(expected);
+    });
+
+    it.each([
+      ['exact polar-circle latitude', 66.5622, 66.5622, 'polar_explorer', false],
+      ['above polar-circle latitude', 66.5623, 0, 'polar_explorer', true],
+      ['opposite latitude hemispheres', 1, -1, 'equator', true],
+    ])('evaluates geography for %s', async (_label, departureLatitude, arrivalLatitude, achievementName, expected) => {
+      await database.runAsync(
+        'UPDATE airports SET airport_latitude = ?, airport_longitude = 0 WHERE iata_code = ?',
+        departureLatitude,
+        'JFK',
+      );
+      await database.runAsync(
+        'UPDATE airports SET airport_latitude = ?, airport_longitude = 0 WHERE iata_code = ?',
+        arrivalLatitude,
+        'LAX',
+      );
+      await repository.insertFlight(baseFlight);
+
+      const names = (await repository.getAchievements()).map((achievement) => achievement.name);
+
+      expect(names.includes(achievementName)).toBe(expected);
+    });
+
+    it.each([
+      ['date line', -179, 179, 'date_line_crossing', true],
+      ['hemisphere switch', -10, 10, 'hemisphere_switch', true],
+      ['timezone jump', -100, 0, 'timezone_jump', true],
+    ])(
+      'evaluates longitude crossing for %s',
+      async (_label, departureLongitude, arrivalLongitude, achievementName, expected) => {
+        await database.runAsync(
+          'UPDATE airports SET airport_latitude = 0, airport_longitude = ? WHERE iata_code = ?',
+          departureLongitude,
+          'JFK',
+        );
+        await database.runAsync(
+          'UPDATE airports SET airport_latitude = 0, airport_longitude = ? WHERE iata_code = ?',
+          arrivalLongitude,
+          'LAX',
+        );
+        await repository.insertFlight(baseFlight);
+
+        const names = (await repository.getAchievements()).map((achievement) => achievement.name);
+
+        expect(names.includes(achievementName)).toBe(expected);
+      },
+    );
+
+    it('uses the earliest flight that earned an achievement', async () => {
+      await repository.insertFlight({
+        ...baseFlight,
+        flightNumber: '2',
+        startDatetime: '2024-06-02 12:00:00+00:00',
+        endDatetime: '2024-06-02 13:00:00+00:00',
+        distance: 499,
+      });
+      await repository.insertFlight({
+        ...baseFlight,
+        flightNumber: '3',
+        startDatetime: '2024-05-01 12:00:00+00:00',
+        endDatetime: '2024-05-01 13:00:00+00:00',
+        distance: 400,
+      });
+
+      const achievement = (await repository.getAchievements()).find(({ name }) => name === 'short_jump');
+
+      expect(achievement).toEqual({
+        arrivalAirport: 'LAX',
+        departureAirport: 'JFK',
+        flightDate: '2024-05-01',
+        name: 'short_jump',
+      });
+    });
+
+    it.each([
+      ['canceled', false],
+      ['diverted', true],
+    ] satisfies Array<[Flight['status'], boolean]>)('filters %s flights for achievements', async (status, expected) => {
+      await repository.insertFlight({
+        ...baseFlight,
+        distance: 499,
+        status,
+      });
+
+      const names = (await repository.getAchievements()).map((achievement) => achievement.name);
+
+      expect(names.includes('short_jump')).toBe(expected);
     });
   });
 
@@ -1515,14 +1741,44 @@ describe('SQLite Module-Level Functions', () => {
       expect(result).toBe(true);
     });
 
-    it('should call getStats successfully with repository', async () => {
-      const stats = await db.getStats();
-      expect(typeof stats).toBe('object');
-    });
+    it('should refresh real statistics and achievements after archive lifecycle changes', async () => {
+      const flight: Flight = {
+        airline: 'AA',
+        arrivalAirport: 'LAX',
+        arrivalAirportTimezone: 'America/Los_Angeles',
+        arrivalCountry: 'US',
+        departureAirport: 'JFK',
+        departureAirportTimezone: 'America/New_York',
+        departureCountry: 'US',
+        distance: 2475,
+        endDatetime: '2024-08-29 12:10:00+02:00',
+        extra: {},
+        flightNumber: 'CACHE-1',
+        info: {},
+        isArchived: false,
+        notes: '',
+        recordType: 0,
+        startDatetime: '2024-08-29 08:45:00+01:00',
+        status: 'on_time',
+      };
+      const statsSpy = jest.spyOn(repository, 'getStats');
+      const achievementsSpy = jest.spyOn(repository, 'getAchievements');
 
-    it('should call getAchievements successfully with repository', async () => {
-      const achievements = await db.getAchievements();
-      expect(Array.isArray(achievements)).toBe(true);
+      await db.insertFlight(flight);
+      const beforeArchive = await db.getStatistics();
+      expect(beforeArchive.stats.all?.flights).toBe(0);
+
+      await db.archiveFlight(flight.flightId!);
+      const afterArchive = await db.getStatistics();
+      expect(afterArchive.stats.all?.flights).toBe(1);
+      expect(afterArchive.achievements.length).toBeGreaterThan(0);
+
+      await db.archiveFlight(flight.flightId!, 0);
+      const afterUnarchive = await db.getStatistics();
+      expect(afterUnarchive.stats.all?.flights).toBe(0);
+      expect(afterUnarchive.achievements).toEqual([]);
+      expect(statsSpy).toHaveBeenCalledTimes(3);
+      expect(achievementsSpy).toHaveBeenCalledTimes(3);
     });
 
     it('should call exportFlights successfully with repository', async () => {

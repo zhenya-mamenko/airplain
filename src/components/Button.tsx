@@ -9,6 +9,7 @@ interface Props {
   disabled?: boolean;
   leftIcon?: React.JSX.Element;
   rightIcon?: React.JSX.Element;
+  testID?: string;
   textClass?: string;
   textStyle?: any;
   title: string;
@@ -35,6 +36,7 @@ const Button: React.FC<Props> = (props: Props) => {
   return (
     <Pressable
       disabled={!!props.disabled}
+      testID={props.testID}
       onPress={() => {
         if (props.onPress && !props.disabled) props.onPress();
       }}

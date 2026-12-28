@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.4.7
+
+- Bugfix: Fixed crashes when starting the app from a flight notification and delayed navigation until the app was ready.
+- Bugfix: Fixed clearing date fields in the flights filter.
+- Improvement: Cached flight statistics and achievements based on the archived flight list hash.
+- Improvement: Added achievement notifications with profile links and sharing support.
+- Improvement: Added sharing for the main flight statistics card.
+- Improvement: Showed the visible flight count in the Flights tab title.
+- Improvement: Made the flights filter block interaction with the screen underneath until Apply is pressed.
+- Chore: Updated dependencies.
+
 ## 0.4.6
 
 - Bugfix: Fixed opening a flight from a notification when the app is not running.

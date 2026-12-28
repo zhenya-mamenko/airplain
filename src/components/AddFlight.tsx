@@ -397,6 +397,7 @@ export default function AddFlight(props: { today?: Date }) {
 
                   <Button
                     className="bg-surfaceVariant px-smm"
+                    testID="add-manually-button"
                     textClass="color-secondaryContainer"
                     textStyle={{ opacity: 0.68 }}
                     title={t('buttons.add_manually')}
@@ -440,6 +441,7 @@ export default function AddFlight(props: { today?: Date }) {
                       {t('add.airline_code').toLocaleLowerCase()}
                     </Text>
                     <TextInput
+                      testID="add-airline-code-input"
                       autoCapitalize="characters"
                       className="color-surface bg-background b-1 bordercolor-outline radius-sm size-md p-smm"
                       inputMode="text"
@@ -471,6 +473,7 @@ export default function AddFlight(props: { today?: Date }) {
                       {t('add.airline_name').toLocaleLowerCase()}
                     </Text>
                     <TextInput
+                      testID="add-airline-name-input"
                       className="color-surface bg-background b-1 bordercolor-outline radius-sm size-md p-smm"
                       inputMode="text"
                       maxLength={50}
@@ -494,6 +497,7 @@ export default function AddFlight(props: { today?: Date }) {
                       {t('add.flight_number').toLocaleLowerCase()}
                     </Text>
                     <TextInput
+                      testID="add-flight-number-input"
                       className="color-surface bg-background b-1 bordercolor-outline radius-sm size-md p-smm"
                       inputMode="numeric"
                       keyboardType="number-pad"
@@ -542,6 +546,7 @@ export default function AddFlight(props: { today?: Date }) {
                   <View className="flex-3">
                     <Select
                       className="color-surface bg-background b-1 bordercolor-outline radius-sm"
+                      testID="add-departure-airport-select"
                       data={airports.map((x: any) => {
                         const local = l !== 'en' ? `${x[`airport_name_${l}`]} ${x[`municipality_name_${l}`]}` : '';
                         x['full'] = `${x['iata_code']} ${x['airport_name']} ${x['municipality_name']} ${local}`;
@@ -581,6 +586,7 @@ export default function AddFlight(props: { today?: Date }) {
                     <DatetimeInput
                       mode="date"
                       ref={refs.departureDate}
+                      testID="add-departure-date-input"
                       timezone={state.add.departureAirportTimezone}
                       title={`${t('add.departure')} ${t('add.date').toLocaleLowerCase()}`}
                       value={state.add.departureDate}
@@ -612,6 +618,7 @@ export default function AddFlight(props: { today?: Date }) {
                     <DatetimeInput
                       mode="time"
                       ref={refs.departureTime}
+                      testID="add-departure-time-input"
                       timezone={state.add.departureAirportTimezone}
                       title={`${t('add.departure')} ${t('add.time').toLocaleLowerCase()}`}
                       value={state.add.departureTime}
@@ -651,6 +658,7 @@ export default function AddFlight(props: { today?: Date }) {
                   <View className="flex-3">
                     <Select
                       className="color-surface bg-background b-1 bordercolor-outline radius-sm"
+                      testID="add-arrival-airport-select"
                       data={airports.map((x: any) => {
                         const local = l !== 'en' ? `${x[`airport_name_${l}`]} ${x[`municipality_name_${l}`]}` : '';
                         x['full'] = `${x['iata_code']} ${x['airport_name']} ${x['municipality_name']} ${local}`;
@@ -691,6 +699,7 @@ export default function AddFlight(props: { today?: Date }) {
                     <DatetimeInput
                       mode="date"
                       ref={refs.arrivalDate}
+                      testID="add-arrival-date-input"
                       timezone={state.add.arrivalAirportTimezone}
                       title={`${t('add.arrival')} ${t('add.date').toLocaleLowerCase()}`}
                       value={state.add.arrivalDate}
@@ -715,6 +724,7 @@ export default function AddFlight(props: { today?: Date }) {
                       mode="time"
                       timezone={state.add.arrivalAirportTimezone}
                       ref={refs.arrivalTime}
+                      testID="add-arrival-time-input"
                       title={`${t('add.arrival')} ${t('add.time').toLocaleLowerCase()}`}
                       value={state.add.arrivalTime}
                       onChange={(value: string) => {
@@ -730,6 +740,7 @@ export default function AddFlight(props: { today?: Date }) {
                 <View className="mt-xl flex-row justifycontent-end" style={{ width: '100%' }}>
                   <Button
                     className="bg-primary px-lg"
+                    testID="add-submit-button"
                     disabled={
                       (state.add.airline ?? '') === '' ||
                       (state.add.flightNumber ?? '') === '' ||

@@ -3,10 +3,11 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { Tabs, usePathname } from 'expo-router';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Pressable, StatusBar, StatusBarStyle } from 'react-native';
 import { Text, ThemeProvider, View } from 'react-native-picasso';
 
+import { GlobalContext } from '@/components/GlobalContext';
 import emitter from '@/helpers/emitter';
 import t from '@/helpers/localization';
 import { useThemeColors } from '@/hooks/useColors';
@@ -62,6 +63,8 @@ export default function TabLayout(props: { tabs?: TabData[] } = {}) {
 
   const [filterState, setFilterState] = useState<'filter' | 'filter-outline'>('filter-outline');
   const flightsType = usePathname().split('/').at(-1);
+  const { flightsCounts } = useContext(GlobalContext);
+  const flightsCount = flightsCounts[flightsType === 'past' ? 'past' : 'actual'];
 
   useEffect(() => {
     const setFlightFilterStateCallback = (filterState: 'filter' | 'filter-outline') => {
@@ -125,7 +128,13 @@ export default function TabLayout(props: { tabs?: TabData[] } = {}) {
               headerTitle: ({ tintColor, children }) => (
                 <View className="flex-row justifycontent-start alignitems-center">
                   <Text className="size-lg weight-bold" style={{ color: tintColor }}>
-                    {children}
+                    {tab.route.split('/')[0] === 'flights' ? (
+                      <>
+                        {children} ({flightsCount})
+                      </>
+                    ) : (
+                      children
+                    )}
                   </Text>
                   {tab.route.split('/')[0] === 'flights' &&
                     (flightsType === 'past' ? (
