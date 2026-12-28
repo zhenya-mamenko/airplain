@@ -12,6 +12,7 @@
     "test:android": "npm run generate:android-resources && node scripts/run-android.js --java 21 gradle app:testDebugUnitTest --stacktrace",
     "test:android:instrumentation": "npm run generate:android-resources && npm run configure:android-instrumentation && node scripts/run-android.js --java 21 gradle app:connectedDebugAndroidTest --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=com.mamenko.airplain.NativeNotificationInstrumentationTest",
     "test:android:e2e": "npm run generate:android-resources && npm run configure:android-instrumentation && node scripts/run-android.js --java 21 gradle app:connectedE2eAndroidTest --stacktrace -PAIRPLAIN_E2E=true -Pandroid.testInstrumentationRunnerArguments.class=com.mamenko.airplain.AirPlainUiE2ETest",
+    "test:android:e2e:headless": "node scripts/run-android-e2e-headless.js",
     "check-updates": "expo install --check",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",

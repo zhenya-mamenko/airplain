@@ -79,7 +79,6 @@ class AirPlainUiE2ETest {
         inputText("add-flight-number-input", "9999")
         selectAirport("add-departure-airport-select", "JFK")
         selectTomorrow()
-        scrollToResource("add-arrival-airport-select")
         selectAirport("add-arrival-airport-select", "LAX")
         dismissDateTimePicker()
         dismissDateTimePicker()
@@ -130,7 +129,10 @@ class AirPlainUiE2ETest {
                 "-d airplain://$route " +
                 "-n $packageName/.MainActivity",
         )
-        assertVisible("flights-tab-button")
+        assertNotNull(
+            "App did not finish cold start on $route",
+            waitFor(By.res("flights-tab-button"), 60_000),
+        )
     }
 
     private fun resetApplicationState() {
@@ -162,11 +164,28 @@ class AirPlainUiE2ETest {
     }
 
     private fun selectAirport(resourceId: String, airportCode: String) {
-        clickByResource(resourceId)
-        val search = waitFor(By.clazz("android.widget.EditText"), 10_000)
+        var search = waitFor(By.res("$resourceId input"), 1_000)
+        if (search == null) {
+            clickByResource(resourceId)
+            search = waitFor(By.res("$resourceId input"), 10_000)
+        }
         assertNotNull("Missing airport search input", search)
         search!!.text = airportCode
-        val option = waitFor(By.res("select-option-$airportCode"), 10_000)
+        device.waitForIdle()
+        var option = waitFor(By.res("select-option-$airportCode"), 5_000)
+        if (option == null) {
+            val airportList = device.findObject(
+                By.clazz("android.widget.ScrollView").scrollable(true),
+            )
+            repeat(5) {
+                option = waitFor(By.res("select-option-$airportCode"), 1_000)
+                if (option != null) {
+                    return@repeat
+                }
+                airportList?.scroll(Direction.DOWN, 1.0f)
+                device.waitForIdle()
+            }
+        }
         assertNotNull("Missing airport option: $airportCode", option)
         var clickable = option
         while (clickable != null && !clickable.isClickable) {
@@ -210,13 +229,20 @@ class AirPlainUiE2ETest {
     }
 
     private fun scrollToResource(resourceId: String) {
+        device.executeShellCommand("input keyevent KEYCODE_HIDE_KEYBOARD")
+        device.waitForIdle()
+        if (device.hasObject(By.res(resourceId))) {
+            return
+        }
         repeat(10) {
             if (device.hasObject(By.res(resourceId))) {
                 return
             }
-            val width = device.displayWidth
-            val height = device.displayHeight
-            device.swipe(width / 2, height * 3 / 4, width / 2, height / 3, 20)
+            val formScroll = device.findObject(
+                By.clazz("android.widget.ScrollView").scrollable(true),
+            )
+            assertNotNull("Missing scrollable add-flight form", formScroll)
+            formScroll!!.scroll(Direction.DOWN, 1.0f)
             device.waitForIdle()
         }
         assertVisible(resourceId)

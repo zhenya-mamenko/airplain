@@ -271,7 +271,11 @@ export default function AddFlight(props: { today?: Date }) {
     <ThemeProvider theme={theme}>
       <SafeAreaView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior="height" style={{ flex: 1 }}>
-          <ScrollView keyboardShouldPersistTaps="always" style={{ flex: 1, backgroundColor: colorSurfaceVariant }}>
+          <ScrollView
+            keyboardShouldPersistTaps="always"
+            style={{ flex: 1, backgroundColor: colorSurfaceVariant }}
+            testID="add-flight-form-scroll"
+          >
             {state.visibility.searchForm && (
               <View className="bg-surfaceVariant alignitems-start justifycontent-start p-md flex-column flex-1">
                 <Text className="size-lg color-primaryContainer">{t('add.find_flight')}</Text>
