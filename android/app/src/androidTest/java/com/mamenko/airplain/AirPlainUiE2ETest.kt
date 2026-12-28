@@ -188,14 +188,13 @@ class AirPlainUiE2ETest {
     }
 
     private fun selectTomorrow() {
-        if (!device.hasObject(By.res("android:id/datePicker"))) {
+        var picker = waitFor(By.res("android:id/datePicker"), timeout)
+        if (picker == null) {
             scrollToResource("add-departure-date-input")
             clickByResource("add-departure-date-input")
-            assertNotNull(
-                "Expected departure date picker",
-                waitFor(By.res("android:id/datePicker"), timeout),
-            )
+            picker = waitFor(By.res("android:id/datePicker"), timeout)
         }
+        assertNotNull("Expected departure date picker", picker)
         val today = LocalDate.now()
         val tomorrow = today.plusDays(1)
         if (today.month != tomorrow.month) {
