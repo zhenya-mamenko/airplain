@@ -85,12 +85,22 @@ jobs:
       - name: Start Android emulator
         run: |
           sudo chmod 666 /dev/kvm || true
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/airplain-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo "no" | avdmanager create avd \
             --force \
             --name airplain-ci \
             --device pixel_6 \
             --package "system-images;android-35;google_apis;x86_64" \
-            --abi google_apis/x86_64
+            --abi google_apis/x86_64 \
+            --path "$ANDROID_AVD_HOME/airplain-ci"
+          avdmanager list avd
+          if [[ ! -f "$ANDROID_AVD_HOME/airplain-ci.ini" ]]; then
+            echo "Expected AVD definition was not created:"
+            ls -la "$ANDROID_AVD_HOME"
+            exit 1
+          fi
           nohup "$ANDROID_HOME/emulator/emulator" \
             -avd airplain-ci \
             -no-window \
