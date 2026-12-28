@@ -230,7 +230,7 @@ const FlightCard = React.memo(
     );
 
     const component = (
-      <View collapsable={false}>
+      <View collapsable={false} testID={`flight-card-${flightId}`}>
         <View className="radius-md b-1 bordercolor-outline bg-background flex-column elevated">
           <View className="radiustr-md radiustl-md px-md py-sm bb-1 bordercolor-outlineVariant bg-secondaryContainer flex-row justifycontent-between alignitems-center">
             <View className="flex-row justifycontent-start alignitems-center">

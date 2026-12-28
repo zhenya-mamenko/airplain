@@ -6,7 +6,10 @@ import { DBNAME, SQLDIR } from '@/constants/settings';
 import { type BCBPData } from '@/helpers/boardingpass';
 import { camelCase, readFileToString, snakeCase } from '@/helpers/common';
 import { cancelScheduledFlightReminders, syncScheduledFlightReminders } from '@/helpers/notifications';
+import { invalidateStatisticsCache, loadStatistics, resetStatisticsCache } from '@/helpers/statistics';
 import type { AchievementData, AirlineData, Flight, PKPassData, StatsData } from '@/types';
+
+import emitter from './emitter';
 
 export interface Condition {
   field: string;
@@ -94,6 +97,7 @@ export interface SQLiteRepository {
   deleteFlight(flightId: number): Promise<boolean>;
   getStats(): Promise<StatsData>;
   getAchievements(): Promise<AchievementData[]>;
+  getArchivedFlights(): Promise<any[]>;
   exportFlights(): Promise<any[]>;
   getAirlines(): Promise<Array<AirlineData>>;
   close(): Promise<void>;
@@ -529,6 +533,16 @@ class SQLiteRepositoryImpl implements SQLiteRepository {
     return achievements;
   }
 
+  async getArchivedFlights(): Promise<any[]> {
+    return this.database.getAllAsync(`
+      SELECT
+        *
+      FROM flights
+      WHERE is_archived = 1
+      ORDER BY flight_id
+    `);
+  }
+
   async exportFlights(): Promise<any[]> {
     const query = `
       SELECT
@@ -579,8 +593,15 @@ async function getRepositoryOrThrow(errorMessage: string): Promise<SQLiteReposit
   return defaultRepository;
 }
 
+const notifyStatisticsChanged = () => {
+  invalidateStatisticsCache();
+  emitter.emit('updateStats');
+  emitter.emit('refreshAchievements');
+};
+
 export function setDatabaseRepository(repository?: SQLiteRepository) {
   defaultRepository = repository;
+  resetStatisticsCache();
   if (!repository) {
     openedDatabaseName = undefined;
   }
@@ -620,6 +641,7 @@ export async function openDatabase(dbName: string = DBNAME): Promise<boolean> {
       const repository = await createSQLiteRepository(database);
       defaultRepository = repository;
       openedDatabaseName = dbName;
+      resetStatisticsCache();
     } catch (e) {
       console.error(e);
       await database.closeAsync();
@@ -653,6 +675,12 @@ export async function closeDatabase() {
 export async function fillDataFromArray(table: string, records: Array<any>) {
   const repository = await getRepositoryOrThrow("Can't insert data: database not opened");
   await repository.fillDataFromArray(table, records);
+  if (
+    table === 'flights' &&
+    records.some((record) => record.is_archived === 1 || record.isArchived === true || record.isArchived === 1)
+  ) {
+    notifyStatisticsChanged();
+  }
 }
 
 export async function getFlights(
@@ -693,6 +721,9 @@ export async function insertFlight(flight: Flight): Promise<boolean> {
   if (!inserted) {
     return false;
   }
+  if (flight.isArchived) {
+    notifyStatisticsChanged();
+  }
 
   try {
     const flightId = await repository.isFlightExists(
@@ -717,6 +748,9 @@ export async function updateFlight(flight: Flight): Promise<boolean> {
   if (!updated) {
     return false;
   }
+  if (flight.isArchived) {
+    notifyStatisticsChanged();
+  }
 
   try {
     await syncScheduledFlightReminders(flight);
@@ -740,6 +774,7 @@ export async function insertPassengerFromBCBP(
 export async function archiveFlight(flightId: number, state: number = 1) {
   const repository = await getRepositoryOrThrow("Can't archive flight: database not opened");
   await repository.archiveFlight(flightId, state);
+  notifyStatisticsChanged();
 
   try {
     if (state === 1) {
@@ -758,9 +793,13 @@ export async function archiveFlight(flightId: number, state: number = 1) {
 
 export async function deleteFlight(flightId: number): Promise<boolean> {
   const repository = await getRepositoryOrThrow("Can't delete flight: database not opened");
+  const flight = await repository.getFlight(flightId);
   const deleted = await repository.deleteFlight(flightId);
   if (!deleted) {
     return false;
+  }
+  if (flight?.isArchived) {
+    notifyStatisticsChanged();
   }
 
   try {
@@ -774,12 +813,17 @@ export async function deleteFlight(flightId: number): Promise<boolean> {
 
 export async function getStats(): Promise<StatsData> {
   const repository = await getRepositoryOrThrow("Can't get stats: database not opened");
-  return repository.getStats();
+  return (await loadStatistics(repository)).stats;
 }
 
 export async function getAchievements(): Promise<AchievementData[]> {
   const repository = await getRepositoryOrThrow("Can't get achievement: database not opened");
-  return repository.getAchievements();
+  return (await loadStatistics(repository)).achievements;
+}
+
+export async function getStatistics() {
+  const repository = await getRepositoryOrThrow("Can't get statistics: database not opened");
+  return loadStatistics(repository);
 }
 
 export async function exportFlights(): Promise<any[]> {

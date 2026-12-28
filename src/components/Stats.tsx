@@ -2,11 +2,13 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { Image as _Image } from 'expo-image';
 import { router } from 'expo-router';
+import * as Sharing from 'expo-sharing';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, TextStyle } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView, Pressable } from 'react-native-gesture-handler';
 import { Text, View, createPicassoComponent } from 'react-native-picasso';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { captureRef } from 'react-native-view-shot';
 import { scheduleOnRN } from 'react-native-worklets';
 import { ViewStyle } from 'react-native/Libraries/StyleSheet/StyleSheetTypes';
 
@@ -258,11 +260,8 @@ interface Top10CardProps {
   data: Array<unknown>;
   locale?: string;
 }
-const Top10Card: React.FC<Top10CardProps> = (props) => {
+export const Top10Card: React.FC<Top10CardProps> = (props) => {
   const { animatedStyle, caption, colorPrimaryContainer, data, locale } = props;
-  if (!data || data.length === 0) {
-    return null;
-  }
   const color = useThemeColor('textColors.surface');
   const colorBgPrimaryContainer = useThemeColor('colors.primaryContainer');
   const valueColor = useThemeColor('textColors.surface');
@@ -273,6 +272,10 @@ const Top10Card: React.FC<Top10CardProps> = (props) => {
   const colorSurfaceVariant = useThemeColor('colors.surfaceVariant');
 
   const title = t('stats.top10', { type: t(`stats.${caption}`) });
+  if (!data || data.length === 0) {
+    return null;
+  }
+
   const rendererProps: StatsRowRendererProps = {
     animatedStyle,
     captionStyle,
@@ -316,17 +319,39 @@ const Top10Card: React.FC<Top10CardProps> = (props) => {
 
 export default function Stats() {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [stats, setStats] = useState<StatsData>();
   const [year, setYear] = useState<string>('all');
+  const [canShare, setCanShare] = useState(false);
   const getStatsRef = useRef(async () => {});
+  const statsCardRef = useRef(null);
   const locale = useLocale();
+
+  useEffect(() => {
+    let mounted = true;
+    Sharing.isAvailableAsync().then((result) => {
+      if (mounted) {
+        setCanShare(result);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     getStatsRef.current = async () => {
       setLoading(true);
-      const stats = await getStats();
-      setStats(stats);
-      setTimeout(() => setLoading(false), 500);
+      setLoadError(false);
+      try {
+        const stats = await getStats();
+        setStats(stats);
+        setTimeout(() => setLoading(false), 500);
+      } catch (error) {
+        console.error('Failed to load statistics', error);
+        setLoadError(true);
+        setLoading(false);
+      }
     };
 
     const getStatsCallback = () => getStatsRef.current();
@@ -463,6 +488,15 @@ export default function Stats() {
     </View>
   );
 
+  const errorView = (
+    <View className="bg-surfaceVariant flex-1 alignitems-center justifycontent-center p-md" testID="stats-load-error">
+      <Text className="size-md color-surface mb-md">{t('stats.load_error')}</Text>
+      <Pressable testID="stats-retry-button" onPress={() => getStatsRef.current()}>
+        <Text className="size-md color-primaryContainer">{t('stats.retry')}</Text>
+      </Pressable>
+    </View>
+  );
+
   const flightsStyle: TextStyle = {
     width: 30,
     fontSize: 12,
@@ -479,93 +513,123 @@ export default function Stats() {
         <GestureHandlerRootView style={{ flex: 1 }}>
           <GestureDetector gesture={panGesture}>
             <View collapsable={false}>
-              <View className="flex-column alignitems-start justifycontent-start bg-surface m-sm radius-md b-1 bordercolor-outline pb-sm elevated">
-                <View className="flex-row radiustr-md radiustl-md p-md bb-1 bordercolor-outlineVariant bg-secondaryContainer">
-                  <Text className="size-lg color-surface ml-xs flex-1">
-                    {t('stats.caption', {
-                      period: year === 'all' ? t('stats.all_time') : year,
-                      y: year !== 'all' ? t('measurements.year') : '',
-                    })}
-                  </Text>
-                </View>
-                <View className="flex-row px-md pt-md pb-sm">
-                  <Card caption="flights" year={year} size="xxl" value={stats?.[year]?.flights} />
-                  <View className="flex-column alignitems-end justifycontent-end mb-smm">
-                    <View className="flex-row">
-                      <Text className="size-sm color-primaryContainer" style={{ fontVariant: ['small-caps'] }}>
-                        {t('stats.domestic_flights').toLocaleLowerCase()}
-                      </Text>
-                      <Animated.Text style={[animatedStyle, flightsStyle]}>
-                        {displayValue.domesticFlights}
-                      </Animated.Text>
+              <View className="m-sm" style={{ position: 'relative' }}>
+                <View
+                  className="flex-column alignitems-start justifycontent-start bg-surface radius-md b-1 bordercolor-outline pb-sm elevated"
+                  collapsable={false}
+                  ref={statsCardRef}
+                  testID="stats-capture-card"
+                >
+                  <View className="flex-row alignitems-center radiustr-md radiustl-md p-md bb-1 bordercolor-outlineVariant bg-secondaryContainer">
+                    <Text className="size-lg color-surface ml-xs flex-1" style={{ paddingRight: 32 }}>
+                      {t('stats.caption', {
+                        period: year === 'all' ? t('stats.all_time') : year,
+                        y: year !== 'all' ? t('measurements.year') : '',
+                      })}
+                    </Text>
+                  </View>
+                  <View className="flex-row px-md pt-md pb-sm">
+                    <Card caption="flights" year={year} size="xxl" value={stats?.[year]?.flights} />
+                    <View className="flex-column alignitems-end justifycontent-end mb-smm">
+                      <View className="flex-row">
+                        <Text className="size-sm color-primaryContainer" style={{ fontVariant: ['small-caps'] }}>
+                          {t('stats.domestic_flights').toLocaleLowerCase()}
+                        </Text>
+                        <Animated.Text style={[animatedStyle, flightsStyle]}>
+                          {displayValue.domesticFlights}
+                        </Animated.Text>
+                      </View>
+                      <View className="flex-row">
+                        <Text className="size-sm color-primaryContainer" style={{ fontVariant: ['small-caps'] }}>
+                          {t('stats.international_flights').toLocaleLowerCase()}
+                        </Text>
+                        <Animated.Text
+                          className="size-sm color-surface weight-bold align-right"
+                          style={[animatedStyle, flightsStyle]}
+                        >
+                          {displayValue.internationalFlights}
+                        </Animated.Text>
+                      </View>
+                      <View className="flex-row">
+                        <Text className="size-sm color-primaryContainer" style={{ fontVariant: ['small-caps'] }}>
+                          {t('stats.long_haul_flights').toLocaleLowerCase()}
+                        </Text>
+                        <Animated.Text
+                          className="size-sm color-surface weight-bold align-right"
+                          style={[animatedStyle, flightsStyle]}
+                        >
+                          {displayValue.longHaulFlights}
+                        </Animated.Text>
+                      </View>
                     </View>
-                    <View className="flex-row">
-                      <Text className="size-sm color-primaryContainer" style={{ fontVariant: ['small-caps'] }}>
-                        {t('stats.international_flights').toLocaleLowerCase()}
-                      </Text>
+                  </View>
+                  <View className="flex-row px-md pt-sm">
+                    <Card
+                      caption="duration"
+                      year={year}
+                      units={t('measurements.h')}
+                      value={Math.floor((stats?.[year]?.duration ?? 0) / 60)}
+                    />
+                    <Card
+                      caption="distance"
+                      flex={2}
+                      year={year}
+                      units={t('measurements.km')}
+                      value={stats?.[year]?.distance ? `${stats?.[year]?.distance.toLocaleString(locale)}` : '0'}
+                    />
+                  </View>
+                  <View className="flex-row px-md py-sm">
+                    <Card caption="airports" year={year} value={stats?.[year]?.airports} />
+                    <Card caption="airlines" year={year} value={stats?.[year]?.airlines} />
+                    <Card caption="aircrafts" year={year} value={stats?.[year]?.aircrafts} />
+                  </View>
+                  <View className="flex-row px-md pb-sm">
+                    <Card caption="countries" year={year} value={stats?.[year]?.countries} />
+                    <View className="flex-2 py-sm justifycontent-end alignitems-start">
                       <Animated.Text
-                        className="size-sm color-surface weight-bold align-right"
-                        style={[animatedStyle, flightsStyle]}
+                        ellipsizeMode="clip"
+                        numberOfLines={2}
+                        style={[
+                          animatedStyle,
+                          {
+                            fontSize: 22,
+                            letterSpacing: -7,
+                            lineHeight: 22,
+                            marginLeft: -2,
+                            textShadowColor: `${shadowColor}80`,
+                            textShadowOffset: { width: -2, height: 2 },
+                            textShadowRadius: 2,
+                          },
+                        ]}
                       >
-                        {displayValue.internationalFlights}
-                      </Animated.Text>
-                    </View>
-                    <View className="flex-row">
-                      <Text className="size-sm color-primaryContainer" style={{ fontVariant: ['small-caps'] }}>
-                        {t('stats.long_haul_flights').toLocaleLowerCase()}
-                      </Text>
-                      <Animated.Text
-                        className="size-sm color-surface weight-bold align-right"
-                        style={[animatedStyle, flightsStyle]}
-                      >
-                        {displayValue.longHaulFlights}
+                        {displayValue.countryCodes}
                       </Animated.Text>
                     </View>
                   </View>
                 </View>
-                <View className="flex-row px-md pt-sm">
-                  <Card
-                    caption="duration"
-                    year={year}
-                    units={t('measurements.h')}
-                    value={Math.floor((stats?.[year]?.duration ?? 0) / 60)}
-                  />
-                  <Card
-                    caption="distance"
-                    flex={2}
-                    year={year}
-                    units={t('measurements.km')}
-                    value={stats?.[year]?.distance ? `${stats?.[year]?.distance.toLocaleString(locale)}` : '0'}
-                  />
-                </View>
-                <View className="flex-row px-md py-sm">
-                  <Card caption="airports" year={year} value={stats?.[year]?.airports} />
-                  <Card caption="airlines" year={year} value={stats?.[year]?.airlines} />
-                  <Card caption="aircrafts" year={year} value={stats?.[year]?.aircrafts} />
-                </View>
-                <View className="flex-row px-md pb-sm">
-                  <Card caption="countries" year={year} value={stats?.[year]?.countries} />
-                  <View className="flex-2 py-sm justifycontent-end alignitems-start">
-                    <Animated.Text
-                      ellipsizeMode="clip"
-                      numberOfLines={2}
-                      style={[
-                        animatedStyle,
-                        {
-                          fontSize: 22,
-                          letterSpacing: -7,
-                          lineHeight: 22,
-                          marginLeft: -2,
-                          textShadowColor: `${shadowColor}80`,
-                          textShadowOffset: { width: -2, height: 2 },
-                          textShadowRadius: 2,
-                        },
-                      ]}
-                    >
-                      {displayValue.countryCodes}
-                    </Animated.Text>
-                  </View>
-                </View>
+                {canShare && (
+                  <Pressable
+                    hitSlop={5}
+                    onPress={async () => {
+                      const uri = await captureRef(statsCardRef, {
+                        format: 'png',
+                        result: 'tmpfile',
+                      });
+                      await Sharing.shareAsync(uri, { mimeType: 'image/png' });
+                    }}
+                    style={{
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 4,
+                      position: 'absolute',
+                      right: 16,
+                      top: 16,
+                    }}
+                    testID="stats-share-button"
+                  >
+                    <MaterialCommunityIcons color={valueColor} name="share-variant" size={18} />
+                  </Pressable>
+                )}
               </View>
 
               <View className="flex-column alignitems-start justifycontent-start bg-surface m-sm mt-xs pb-md radius-md b-1 bordercolor-outline elevated">
@@ -620,5 +684,5 @@ export default function Stats() {
     </ScrollView>
   );
 
-  return loading ? loaderView : statsView;
+  return loading ? loaderView : loadError ? errorView : statsView;
 }

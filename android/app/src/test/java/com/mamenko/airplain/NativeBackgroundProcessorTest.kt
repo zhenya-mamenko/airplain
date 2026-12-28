@@ -2,6 +2,7 @@ package com.mamenko.airplain
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -106,6 +107,15 @@ class NativeBackgroundProcessorTest {
         assertTrue(deliveredNotification?.urgent == true)
         assertTrue(deliveredNotification?.body?.contains("Status was changed, new status is delayed.") == true)
         assertTrue(deliveredNotification?.body?.contains("Departure gate was changed, new gate is C4.") == true)
+    }
+
+    @Test
+    fun createNotificationLaunchIntent_opens_the_selected_flight() {
+        val intent = NativeBackgroundProcessor.createNotificationLaunchIntent(context, 7)
+
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals("airplain:///flights/actual?flightId=7", intent.dataString)
+        assertTrue(intent.hasCategory(Intent.CATEGORY_BROWSABLE))
     }
 
     @Test

@@ -15,7 +15,12 @@ Notifications.setNotificationHandler({
 });
 
 const initializeNotificationChannels = async (): Promise<void> => {
-  await Promise.allSettled([
+  const results = await Promise.allSettled([
+    Notifications.setNotificationChannelAsync('achievement', {
+      importance: Notifications.AndroidImportance.DEFAULT,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      name: t('notifications.channels.achievement'),
+    }),
     Notifications.setNotificationChannelAsync('common', {
       importance: Notifications.AndroidImportance.DEFAULT,
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
@@ -36,6 +41,11 @@ const initializeNotificationChannels = async (): Promise<void> => {
       vibrationPattern: [0, 250, 250, 250],
     }),
   ]);
+  results.forEach((result) => {
+    if (result.status === 'rejected') {
+      console.warn('Failed to initialize notification channel', result.reason);
+    }
+  });
 };
 
 const notificationsInitialization = initializeNotificationChannels();
@@ -352,6 +362,31 @@ export const showCommonNotification = async (title: string, body: string, data?:
     },
   });
   console.debug(`showCommonNotification ${title} sent`);
+};
+
+export const showAchievementNotification = async (achievementId: string, achievementName: string): Promise<boolean> => {
+  await notificationsInitialization;
+  const hasNotificationsPermission = await ensureNotificationsPermission();
+  if (!hasNotificationsPermission) {
+    console.debug(`Achievement notification ${achievementId} skipped: notifications permission denied`);
+    return false;
+  }
+
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      body: t('notifications.new_achievement_body', { name: achievementName }),
+      data: {
+        achievementId,
+        type: 'achievement',
+        url: `/profile?achievement=${encodeURIComponent(achievementId)}`,
+      },
+      title: t('notifications.new_achievement_title'),
+    },
+    trigger: {
+      channelId: 'achievement',
+    },
+  });
+  return true;
 };
 
 export const showFlightNotification = async (title: string, body: string, data?: any) => {

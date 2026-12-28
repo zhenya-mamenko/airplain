@@ -24,7 +24,6 @@ import { airlineLogoUri, getAirportData } from '@/helpers/airdata';
 import { syncBackgroundFlights } from '@/helpers/backgroundtasks';
 import { refreshFlights, showConfirmation } from '@/helpers/common';
 import { durationToLocaleString } from '@/helpers/datetime';
-import emitter from '@/helpers/emitter';
 import { getFlightData } from '@/helpers/flights';
 import t, { useLocale } from '@/helpers/localization';
 import { getActualFlights, updateFlight } from '@/helpers/sqlite';
@@ -192,7 +191,6 @@ const EditFlight = React.memo((props: { data: Flight; today?: Date }) => {
     await updateFlight({ ...state, ...result });
     await syncBackgroundSnapshotFromDb();
     refreshFlights(true, false);
-    emitter.emit('updateStats');
   };
 
   const departureFlag = flags.find((x) => x.country_code === state.departureCountry)?.flag;

@@ -5,6 +5,7 @@ import type { NotificationResponse } from 'expo-notifications';
 import useNotificationObserver from '@/hooks/useNotificationObserver';
 
 const mockReplace = jest.fn();
+const mockClearLastNotificationResponse = jest.fn();
 const mockListeners = new Map<string, Set<() => void>>();
 let mockNavigationReady = false;
 let mockResponse: NotificationResponse | null | undefined;
@@ -28,6 +29,7 @@ function emit(event: string) {
 }
 
 jest.mock('expo-notifications', () => ({
+  clearLastNotificationResponse: () => mockClearLastNotificationResponse(),
   useLastNotificationResponse: () => mockResponse,
 }));
 
@@ -36,9 +38,14 @@ jest.mock('expo-router', () => ({
   useNavigationContainerRef: () => mockNavigationRef,
 }));
 
-function response(identifier: string, url?: unknown): NotificationResponse {
+function response(
+  identifier: string,
+  url?: unknown,
+  actionIdentifier = 'expo.modules.notifications.actions.DEFAULT',
+  data: Record<string, unknown> = {},
+): NotificationResponse {
   return {
-    actionIdentifier: 'expo.modules.notifications.actions.DEFAULT',
+    actionIdentifier,
     notification: {
       date: 0,
       request: {
@@ -50,7 +57,7 @@ function response(identifier: string, url?: unknown): NotificationResponse {
           body: null,
           sound: null,
           categoryIdentifier: null,
-          data: url === undefined ? {} : { url },
+          data: url === undefined ? data : { ...data, url },
         },
       },
     },
@@ -70,14 +77,9 @@ describe('useNotificationObserver', () => {
     mockResponse = null;
   });
 
-  test('defers a cold-start response until initialization and navigation are both ready', () => {
+  test('defers a cold-start response until navigation is ready', () => {
     mockResponse = response('cold-start', '/flights/actual?flightId=42');
-    const { rerender } = renderHook(({ ready }: { ready: boolean }) => useNotificationObserver(ready), {
-      initialProps: { ready: false },
-    });
-    expect(mockReplace).not.toHaveBeenCalled();
-
-    rerender({ ready: true });
+    const { rerender } = renderHook(() => useNotificationObserver());
     expect(mockReplace).not.toHaveBeenCalled();
 
     navigationBecomesReady();
@@ -85,26 +87,21 @@ describe('useNotificationObserver', () => {
     expect(mockReplace).toHaveBeenCalledWith('/flights/actual?flightId=42');
 
     navigationBecomesReady();
-    rerender({ ready: true });
+    rerender({});
     expect(mockReplace).toHaveBeenCalledTimes(1);
   });
 
-  test('waits for initialization even if navigation is already ready', () => {
+  test('opens a response immediately when navigation is already ready', () => {
     mockNavigationReady = true;
     mockResponse = response('cold-start', '/flights/actual?flightId=42');
-    const { rerender } = renderHook(({ ready }: { ready: boolean }) => useNotificationObserver(ready), {
-      initialProps: { ready: false },
-    });
-    expect(mockReplace).not.toHaveBeenCalled();
-
-    rerender({ ready: true });
+    renderHook(() => useNotificationObserver());
     expect(mockReplace).toHaveBeenCalledWith('/flights/actual?flightId=42');
   });
 
   test('opens responses received after startup, including subsequent background taps', () => {
     mockNavigationReady = true;
     mockResponse = undefined;
-    const { rerender } = renderHook(() => useNotificationObserver(true));
+    const { rerender } = renderHook(() => useNotificationObserver());
     expect(mockReplace).not.toHaveBeenCalled();
 
     mockResponse = response('first', '/flights/actual?flightId=1');
@@ -117,9 +114,22 @@ describe('useNotificationObserver', () => {
     expect(mockReplace).toHaveBeenCalledTimes(2);
   });
 
+  test('opens an achievement deep link and distinguishes actions from the same notification', () => {
+    mockNavigationReady = true;
+    mockResponse = response('achievement', '/profile?achievement=island', 'open-profile');
+    const { rerender } = renderHook(() => useNotificationObserver());
+
+    expect(mockReplace).toHaveBeenLastCalledWith('/profile?achievement=island');
+
+    mockResponse = response('achievement', '/profile?achievement=island', 'open-details');
+    rerender({});
+
+    expect(mockReplace).toHaveBeenCalledTimes(2);
+  });
+
   test('only opens the latest response received before navigation is ready', () => {
     mockResponse = response('first', '/flights/actual?flightId=1');
-    const { rerender } = renderHook(() => useNotificationObserver(true));
+    const { rerender } = renderHook(() => useNotificationObserver());
 
     mockResponse = response('second', '/flights/actual?flightId=2');
     rerender({});
@@ -132,7 +142,7 @@ describe('useNotificationObserver', () => {
   test('does not navigate for notifications without a URL', () => {
     mockNavigationReady = true;
     mockResponse = response('no-url');
-    renderHook(() => useNotificationObserver(true));
+    renderHook(() => useNotificationObserver());
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
@@ -140,7 +150,7 @@ describe('useNotificationObserver', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockNavigationReady = true;
     mockResponse = response('invalid-url', { flightId: 42 });
-    renderHook(() => useNotificationObserver(true));
+    renderHook(() => useNotificationObserver());
 
     expect(warn).toHaveBeenCalledWith('Cannot open notification: URL must be a string', { flightId: 42 });
     expect(mockReplace).not.toHaveBeenCalled();
@@ -149,7 +159,7 @@ describe('useNotificationObserver', () => {
 
   test('falls back to navigation state changes when ready was already emitted', () => {
     mockResponse = response('cold-start', '/flights/actual?flightId=42');
-    renderHook(() => useNotificationObserver(true));
+    renderHook(() => useNotificationObserver());
     expect(mockReplace).not.toHaveBeenCalled();
 
     navigationBecomesReady('state');
@@ -169,14 +179,31 @@ describe('useNotificationObserver', () => {
     mockNavigationReady = true;
     mockResponse = response('failing', '/flights/actual?flightId=42');
 
-    expect(() => renderHook(() => useNotificationObserver(true))).not.toThrow();
+    expect(() => renderHook(() => useNotificationObserver())).not.toThrow();
     expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test('retries navigation on a later state change after the first attempt fails', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockReplace.mockImplementationOnce(() => {
+      throw new Error('Navigator is still mounting.');
+    });
+    mockNavigationReady = true;
+    mockResponse = response('retry', '/flights/actual?flightId=42');
+    renderHook(() => useNotificationObserver());
+
+    emit('state');
+
+    expect(mockReplace).toHaveBeenCalledTimes(2);
+    expect(mockReplace).toHaveBeenLastCalledWith('/flights/actual?flightId=42');
+    expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 
   test('removes the readiness listeners on unmount', () => {
     mockResponse = response('pending', '/flights/actual?flightId=42');
-    const { unmount } = renderHook(() => useNotificationObserver(true));
+    const { unmount } = renderHook(() => useNotificationObserver());
     expect(listenersCount()).toBe(2);
 
     unmount();

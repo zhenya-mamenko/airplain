@@ -45,7 +45,7 @@ const apiList: { [key: string]: () => ApiData } = {
     module: aerodatabox,
     headers: {
       'x-rapidapi-key': settings.AEDBX_RAPID_API_KEY,
-      'x-rapidapi-host': AEDBX_RAPID_API_URL!.replace(/^https?:\/\//, '').replace(/\/$/, ''),
+      'x-rapidapi-host': AEDBX_RAPID_API_URL?.replace(/^https?:\/\//, '').replace(/\/$/, '') ?? '',
     },
   }),
 };

@@ -12,6 +12,7 @@ interface Props {
   dateFormatOptions?: Intl.DateTimeFormatOptions;
   display?: 'spinner' | 'default' | 'clock' | 'calendar';
   mode?: 'date' | 'time';
+  testID?: string;
   textClass?: string;
   timezone: string;
   timeFormatOptions?: Intl.DateTimeFormatOptions;
@@ -28,17 +29,16 @@ const removeTimeZone = (dateString: string) => dateString.replace(/(\+|-)\d{2}:\
 
 const DatetimeInput = React.forwardRef<IDatetimeInputRef, Props>(
   ({ className, dateFormatOptions, textClass, timeFormatOptions, onChange, timezone, ...props }: Props, currentRef) => {
-    const [overrideValue, setOverrideValue] = useState<string | null>(null);
     const [initialDate] = useState(getTodayAtNoon);
 
     const { value, dateValue } = useMemo(() => {
-      const v = overrideValue ?? props.value ?? '';
+      const v = props.value ?? '';
       const parsed = new Date(removeTimeZone(v));
       if (!isNaN(parsed.valueOf())) {
         return { value: v, dateValue: parsed };
       }
       return { value: '', dateValue: initialDate };
-    }, [overrideValue, props.value, initialDate]);
+    }, [props.value, initialDate]);
 
     const locale = useLocale();
     const dateOptions: Intl.DateTimeFormatOptions = useMemo(
@@ -74,7 +74,6 @@ const DatetimeInput = React.forwardRef<IDatetimeInputRef, Props>(
       const textDate = DateTime.fromJSDate(date, { zone: 'local' })
         .setZone(timezone, { keepLocalTime: true })
         .toFormat('y-MM-dd HH:mm:ssZZ');
-      setOverrideValue(textDate);
       if (onChange) onChange(textDate);
     };
 
@@ -91,7 +90,16 @@ const DatetimeInput = React.forwardRef<IDatetimeInputRef, Props>(
       return { open };
     });
 
-    return <Button className={className} textClass={textClass} title={text} uppercase={false} onPress={open} />;
+    return (
+      <Button
+        className={className}
+        testID={props.testID}
+        textClass={textClass}
+        title={text}
+        uppercase={false}
+        onPress={open}
+      />
+    );
   },
 );
 

@@ -297,7 +297,7 @@ AS
         IIF(start_datetime > end_datetime, 1, -1) as back_to_future_check,
         IIF(distance < 500, 0, IIF(distance > 10000, 1, -1)) as distance_check,
         IIF(STRFTIME('%H', start_datetime) >= '04' AND STRFTIME('%H', start_datetime) < '06', 0,
-          IIF(STRFTIME('%H', start_datetime) > '23' || STRFTIME('%H', start_datetime) < '04', 0, -1)) as time_check,
+          IIF(STRFTIME('%H', start_datetime) >= '23' OR STRFTIME('%H', start_datetime) < '04', 1, -1)) as time_check,
         IIF(ABS(dep_lat) > 66.5622 OR ABS(arr_lat) > 66.5622, 1, -1) as polar_check,
         IIF(dep_lat * arr_lat < 0, 1, -1) as equator_check,
         IIF(dep_el > 2500 OR arr_el > 2500, 1, -1) as high_altitude_check,

@@ -17,13 +17,9 @@ import t from '@/helpers/localization';
 import { deleteFlight } from '@/helpers/sqlite';
 import { useThemeColor } from '@/hooks/useColors';
 
-import emitter from './emitter';
-
 const changeArchivedState = async (flightId: number, state: number) => {
   await setFlightArchiveState(flightId, state);
   refreshFlights(true, false);
-  emitter.emit('updateStats');
-  emitter.emit('refreshAchievements');
 };
 
 const doEdit = (flightId: number) => {
@@ -34,8 +30,6 @@ const doDelete = async (flightId: number) => {
   if (await deleteFlight(flightId)) {
     await flightsCheckTask();
     refreshFlights(true);
-    emitter.emit('updateStats');
-    emitter.emit('refreshAchievements');
   }
 };
 

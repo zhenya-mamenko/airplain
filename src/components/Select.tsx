@@ -25,6 +25,7 @@ export const Select: React.FC<SelectProps> = ({ showValue, valueFixedWidth, drop
       return (
         <View
           className={`flex-row alignitems-end justifycontent-start bg-${selected ? 'surfaceVariant' : 'background'} py-sm pl-xs`}
+          testID={`select-option-${item[props.valueField]}`}
         >
           {showValue && (
             <Text
@@ -92,6 +93,7 @@ export const MultiSelect: React.FC<SelectProps> = ({
       return (
         <View
           className={`flex-row alignitems-end justifycontent-start bg-${selected ? 'surfaceVariant' : 'background'} py-sm pl-xs`}
+          testID={`select-option-${item[props.valueField]}`}
         >
           {showValue && (
             <Text

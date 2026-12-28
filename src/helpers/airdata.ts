@@ -455,10 +455,6 @@ async function updateFlightsState(
 
     if (isFlightUpdated) {
       await updateFlight(flight);
-      if (flight.status === 'arrived') {
-        emitter.emit('updateStats');
-        emitter.emit('refreshAchievements');
-      }
     }
     if (arrivalMinutes >= 60) {
       await setFlightArchiveState(flight.flightId, 1);

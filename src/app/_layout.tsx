@@ -52,7 +52,6 @@ export default function App() {
 
 function RootLayout() {
   const [appIsReady, setAppIsReady] = useState(false);
-  useNotificationObserver(appIsReady);
 
   const { width, height } = useWindowDimensions();
   const bgImage = useImage(require('@/assets/images/profile-background.png'));
@@ -177,6 +176,8 @@ function RootLayout() {
 }
 
 function RootLayoutNav() {
+  useNotificationObserver();
+
   const headerTintColor = useThemeColor('textColors.primary');
   const backgroundColor = useThemeColor('colors.primary');
 

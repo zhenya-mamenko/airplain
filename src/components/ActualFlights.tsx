@@ -1,12 +1,13 @@
 import * as Notifications from 'expo-notifications';
 import { useLocalSearchParams } from 'expo-router';
-import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, FlatList } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { View } from 'react-native-picasso';
 
 import DepartingFlightCard from '@/components/DepartingFlightCard';
 import FlightCard from '@/components/FlightCard';
+import { GlobalContext } from '@/components/GlobalContext';
 import LandedFlightCard from '@/components/LandedFlightCard';
 import { settings as _settings } from '@/constants/settings';
 import { fetchActualFlights } from '@/helpers/airdata';
@@ -27,6 +28,7 @@ const ActualFlights = memo((props: { now?: Date }) => {
   const now = props.now ?? currentTime;
   const [refreshing, setRefreshing] = useState(false);
   const [flights, setFlights] = useState<Flight[]>([]);
+  const { setFlightsCount } = useContext(GlobalContext);
 
   const timeoutId = useRef<ReturnType<typeof setTimeout> | null>(null);
   // oxlint-disable-next-line no-unused-vars
@@ -43,6 +45,10 @@ const ActualFlights = memo((props: { now?: Date }) => {
   };
 
   const settings = useSyncExternalStore(subscribe, () => _settings);
+
+  useEffect(() => {
+    setFlightsCount('actual', flights.length);
+  }, [flights.length, setFlightsCount]);
 
   useEffect(() => {
     Notifications.requestPermissionsAsync();

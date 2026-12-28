@@ -2,6 +2,7 @@ import {
   cancelScheduledFlightReminder,
   cancelScheduledFlightReminders,
   hasScheduledFlightReminder,
+  showAchievementNotification,
   syncScheduledFlightReminders,
 } from '@/helpers/notifications';
 import type { Flight } from '@/types';
@@ -19,6 +20,7 @@ let notificationResponseReceivedListener: ((response: any) => void) | undefined;
 jest.mock('expo-notifications', () => ({
   AndroidImportance: {
     DEFAULT: 'default',
+    HIGH: 'high',
     MAX: 'max',
   },
   AndroidNotificationVisibility: {
@@ -291,5 +293,39 @@ describe('notifications helper', () => {
       }),
     );
     expect(hasScheduledFlightReminder(7, 'beforeFlight3h')).toBe(false);
+  });
+
+  test('shows a new achievement notification with a profile deep link and no action category', async () => {
+    await expect(showAchievementNotification('island', 'Travel to Island')).resolves.toBe(true);
+
+    expect(mockScheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({
+          data: {
+            achievementId: 'island',
+            type: 'achievement',
+            url: '/profile?achievement=island',
+          },
+          title: 'notifications.new_achievement_title',
+        }),
+        trigger: {
+          channelId: 'achievement',
+        },
+      }),
+    );
+  });
+
+  test('reports an achievement notification as not delivered when permission is denied', async () => {
+    mockGetPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: true });
+    mockRequestPermissionsAsync.mockResolvedValue({ granted: false });
+
+    await expect(showAchievementNotification('island', 'Travel to Island')).resolves.toBe(false);
+    expect(mockScheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  test('propagates achievement scheduler failures for retry by the caller', async () => {
+    mockScheduleNotificationAsync.mockReset().mockRejectedValue(new Error('scheduler failed'));
+
+    await expect(showAchievementNotification('island', 'Travel to Island')).rejects.toThrow('scheduler failed');
   });
 });

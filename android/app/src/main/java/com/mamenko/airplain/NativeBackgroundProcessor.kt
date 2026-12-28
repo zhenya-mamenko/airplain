@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -531,18 +532,27 @@ object NativeBackgroundProcessor {
         return context.getString(resourceId)
     }
 
-    private fun showNotification(context: Context, flight: JSONObject, body: String, urgent: Boolean) {
+    internal fun createNotificationLaunchIntent(context: Context, flightId: Int): Intent {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, MainActivity::class.java)
+        return intent.apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("airplain:///flights/actual?flightId=$flightId")
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+    }
+
+    internal fun showNotification(context: Context, flight: JSONObject, body: String, urgent: Boolean) {
         ensureNotificationChannels(context)
 
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val contentIntent = launchIntent?.let {
-            PendingIntent.getActivity(
-                context,
-                flight.optInt("flightId", 0),
-                it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-        }
+        val launchIntent = createNotificationLaunchIntent(context, flight.optInt("flightId", 0))
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            flight.optInt("flightId", 0),
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
         val channelId = if (urgent) URGENT_CHANNEL_ID else FLIGHT_CHANNEL_ID
         val title = context.getString(
@@ -561,9 +571,7 @@ object NativeBackgroundProcessor {
             .setSmallIcon(R.drawable.notification_icon)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
 
-        if (contentIntent != null) {
-            builder.setContentIntent(contentIntent)
-        }
+        builder.setContentIntent(contentIntent)
 
         NotificationManagerCompat.from(context).notify(100000 + flight.optInt("flightId", 0), builder.build())
         Log.d("AirPlain", "Native notification sent for flight ${flight.optInt("flightId", 0)}")

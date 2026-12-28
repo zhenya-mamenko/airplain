@@ -1,9 +1,11 @@
 import type { SkImage } from '@shopify/react-native-skia';
 
-import React, { createContext, forwardRef, useState } from 'react';
+import React, { createContext, forwardRef, useCallback, useState } from 'react';
 
 import { useThemeColor } from '@/hooks/useColors';
 import type { ContextData, FlightsFilter } from '@/types';
+
+export type FlightsListType = 'actual' | 'past';
 
 interface GlobalProps {
   achievements: { image: SkImage | null | undefined; data: ContextData[] };
@@ -12,7 +14,9 @@ interface GlobalProps {
     dark: { [key: string]: string };
   };
   flightsFilter: FlightsFilter;
+  flightsCounts: Record<FlightsListType, number>;
   setFlightsFilter: (flightsFilter: FlightsFilter) => void;
+  setFlightsCount: (type: FlightsListType, count: number) => void;
   setAchievements: (newAchievements: { image: SkImage | null; data: ContextData[] }) => void;
 }
 
@@ -23,7 +27,9 @@ export const GlobalContext = createContext<GlobalProps>({
     dark: {},
   },
   flightsFilter: { dateFrom: undefined, dateTo: undefined, airports: [] },
+  flightsCounts: { actual: 0, past: 0 },
   setFlightsFilter: () => {},
+  setFlightsCount: () => {},
   setAchievements: () => {},
 });
 
@@ -37,6 +43,15 @@ export const GlobalContextProvider = forwardRef(({ children }: { children: any }
     dateFrom: undefined,
     dateTo: undefined,
   });
+  const [flightsCounts, setFlightsCounts] = useState<Record<FlightsListType, number>>({
+    actual: 0,
+    past: 0,
+  });
+  const setFlightsCount = useCallback(
+    (type: FlightsListType, count: number) =>
+      setFlightsCounts((current) => (current[type] === count ? current : { ...current, [type]: count })),
+    [],
+  );
 
   const stampsColors = {
     light: {} as { [key: string]: string },
@@ -55,8 +70,10 @@ export const GlobalContextProvider = forwardRef(({ children }: { children: any }
       value={{
         achievements,
         flightsFilter,
+        flightsCounts,
         stampsColors,
         setFlightsFilter,
+        setFlightsCount,
         setAchievements,
       }}
     >

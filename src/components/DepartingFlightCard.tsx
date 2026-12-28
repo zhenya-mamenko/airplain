@@ -119,6 +119,7 @@ export default function DepartingFlightCard(props: { data: DepartingFlightCardDa
     <GestureDetector gesture={gestures}>
       <View collapsable={false}>
         <Animated.View
+          testID={`flight-card-${flightId}`}
           style={[
             {
               marginBottom: 16,
@@ -228,7 +229,7 @@ export default function DepartingFlightCard(props: { data: DepartingFlightCardDa
                 </Text>
               </View>
               <View className="flex-column justifycontent-center alignitems-center alignself-end">
-                {(departureGate || (departureCheckInDesk && !seatNumber)) && (
+                {((departureCheckInDesk && !seatNumber) || departureGate) && (
                   <View className="flex-row justifycontent-center alignitems-center radius-md bg-primaryContainer py-xs px-md">
                     <FontAwesome5
                       color={colorPrimaryContainer}
