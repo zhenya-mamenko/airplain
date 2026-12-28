@@ -98,16 +98,48 @@ jobs:
             -no-boot-anim \
             -gpu swiftshader_indirect \
             -accel auto \
+            -no-snapshot \
             -no-snapshot-save \
             > /tmp/airplain-emulator.log 2>&1 &
           emulator_pid=$!
-          timeout 2m adb wait-for-device
-          if ! kill -0 "$emulator_pid" 2>/dev/null; then
+
+          adb start-server
+          emulator_connected=false
+          for _ in {1..60}; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              cat /tmp/airplain-emulator.log
+              exit 1
+            fi
+            if adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" { found=1 } END { exit !found }'; then
+              emulator_connected=true
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$emulator_connected" != "true" ]]; then
+            echo "Android emulator did not connect to ADB within 5 minutes."
             cat /tmp/airplain-emulator.log
             exit 1
           fi
-          timeout 10m bash -c \
-            'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == "1" ]]; do sleep 5; done'
+
+          boot_completed=false
+          for _ in {1..120}; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              cat /tmp/airplain-emulator.log
+              exit 1
+            fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then
+              boot_completed=true
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$boot_completed" != "true" ]]; then
+            echo "Android emulator did not finish booting within 10 minutes."
+            cat /tmp/airplain-emulator.log
+            exit 1
+          fi
+
           adb shell input keyevent 82
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
