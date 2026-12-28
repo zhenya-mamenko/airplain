@@ -1,12 +1,22 @@
 name: Run tests
 on:
   pull_request:
+    paths:
+      - android/**
+      - package.json
+      - package-lock.json
+      - scripts/**
+      - src/**
+      - tests/**
+      - .github/workflows/test.yml
 
   push:
     branches: [main]
     paths:
       - android/**
       - package.json
+      - package-lock.json
+      - scripts/**
       - src/**
       - tests/**
       - .github/workflows/test.yml

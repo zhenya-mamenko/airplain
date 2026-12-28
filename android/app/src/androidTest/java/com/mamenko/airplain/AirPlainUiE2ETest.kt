@@ -166,10 +166,7 @@ class AirPlainUiE2ETest {
         val search = waitFor(By.clazz("android.widget.EditText"), 10_000)
         assertNotNull("Missing airport search input", search)
         search!!.text = airportCode
-        val option = waitFor(
-            By.clazz("android.widget.TextView").text(airportCode),
-            10_000,
-        )
+        val option = waitFor(By.res("select-option-$airportCode"), 10_000)
         assertNotNull("Missing airport option: $airportCode", option)
         var clickable = option
         while (clickable != null && !clickable.isClickable) {
